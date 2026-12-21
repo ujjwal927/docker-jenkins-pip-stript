@@ -1,0 +1,68 @@
+
+pipeline {
+    agent any
+
+    parameters {
+        string(
+            name: 'VERSION',
+            defaultValue: '1',
+            description: 'Docker image version'
+        )
+    }
+
+    stages {
+
+        stage('Code') {
+            steps {
+                git branch: 'main',
+                    url: 'https://github.com/ujjwal927/Docker-jenkins.git'
+            }
+        }
+
+        stage('Build Image') {
+            steps {
+                sh 'docker build -t docker-html:v${VERSION} .'
+            }
+        }
+
+        stage('Push Image') {
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'docker-id',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+
+                        echo "$DOCKER_PASSWORD" | docker login \
+                        -u "$DOCKER_USER" --password-stdin
+
+                        docker tag docker-html:v${VERSION} \
+                        ujjwal927/docker-html:v${VERSION}
+
+                        docker push ujjwal927/docker-html:v${VERSION}
+
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                    docker stop docker-html-cont || true
+                    docker rm docker-html-cont || true
+
+                    docker run -d \
+                    --name docker-html-cont \
+                    -p 1001:80 \
+                    ujjwal927/docker-html:v${VERSION}
+                '''
+            }
+        }
+    }
+}
