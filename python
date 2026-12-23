@@ -1,0 +1,52 @@
+
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'VERSION', defaultValue: '1')
+    }
+
+    stages {
+
+        stage('Code') {
+            steps {
+                git branch: 'main',
+                url: 'YOUR_PYTHON_GITHUB_REPOSITORY_URL'
+            }
+        }
+
+        stage('Image') {
+            steps {
+                sh 'docker build -t python-app:v$VERSION .'
+            }
+        }
+
+        stage('Push') {
+            steps {
+                withDockerRegistry(
+                    credentialsId: 'docker-id',
+                    url: ''
+                ) {
+                    sh '''
+                    docker tag python-app:v$VERSION aniketkarhale/python-app:v$VERSION
+                    docker push aniketkarhale/python-app:v$VERSION
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy') {
+            steps {
+                sh '''
+                docker stop python-cont || true
+                docker rm python-cont || true
+
+                docker run -d \
+                --name python-cont \
+                -p 3001:80 \
+                aniketkarhale/python-app:v$VERSION
+                '''
+            }
+        }
+    }
+}
